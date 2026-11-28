@@ -5,7 +5,7 @@ import threading
 import pygame
 import websockets
 
-SERVER_URL = "wss://://onrender.com"
+SERVER_URL = "wss://server-5m72.onrender.com"
 
 WIDTH, HEIGHT = 900, 600
 CUBE_SIZE = 36
@@ -63,7 +63,7 @@ async def network_loop():
                 async def send_loop():
                     while True:
                         await ws.send(json.dumps(my_pos))
-                        my_pos["won"] = False  # Reset trigger after sending
+                        my_pos["won"] = False
                         await asyncio.sleep(1 / 30)
 
                 async def receive_loop():
@@ -123,11 +123,9 @@ def main():
     ui_font = pygame.font.SysFont(None, 32)
     big_font = pygame.font.SysFont(None, 64)
 
-    # 1. Ask for player name first
     player_name = ask_name_screen(screen, ui_font, big_font)
     my_pos["name"] = player_name
 
-    # 2. Start background network thread
     threading.Thread(target=start_network_thread, daemon=True).start()
 
     platform_rects = [pygame.Rect(*p) for p in PLATFORMS]
@@ -139,13 +137,12 @@ def main():
 
     running = True
     while running:
-        dt = min(clock.tick(60) / 1000.0, 0.05)  # Cap dt so lag spikes don't clip through floors
+        dt = min(clock.tick(60) / 1000.0, 0.05)
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
 
-        # Check if server started a new round after a win
         if current_round != last_round:
             last_round = current_round
             my_pos["x"], my_pos["y"] = SPAWN_X, SPAWN_Y
@@ -162,7 +159,6 @@ def main():
                 vel_y = JUMP_FORCE
                 on_ground = False
 
-            # Horizontal movement & platform collisions
             my_pos["x"] += dx
             player_rect = pygame.Rect(int(my_pos["x"]), int(my_pos["y"]), CUBE_SIZE, CUBE_SIZE)
             for plat in platform_rects:
@@ -173,7 +169,6 @@ def main():
                         player_rect.left = plat.right
                     my_pos["x"] = float(player_rect.x)
 
-            # Vertical movement (gravity) & platform collisions
             vel_y += GRAVITY * dt
             my_pos["y"] += vel_y * dt
             player_rect.y = int(my_pos["y"])
@@ -189,47 +184,37 @@ def main():
                         vel_y = 0.0
                     my_pos["y"] = float(player_rect.y)
 
-            # Fall off map or touch red lava -> respawn at start
             if my_pos["y"] > HEIGHT + 100 or any(player_rect.colliderect(l) for l in lava_rects):
                 my_pos["x"], my_pos["y"] = SPAWN_X, SPAWN_Y
                 vel_y = 0.0
 
-            # Reach the golden finish flag -> claim victory!
             if player_rect.colliderect(FINISH_RECT) and winner_name is None:
                 my_pos["won"] = True
 
-        # --- SCROLLING CAMERA ---
         camera_x = int(my_pos["x"] - WIDTH // 3)
-
-        # --- DRAWING ---
         screen.fill((24, 27, 38))
 
         if not is_connected:
             text = ui_font.render(connection_status, True, (255, 200, 80))
             screen.blit(text, text.get_rect(center=(WIDTH // 2, HEIGHT // 2)))
         else:
-            # Parallax scrolling background grid (moves at half camera speed for depth)
             grid_spacing = 120
             offset_x = -(camera_x // 2) % grid_spacing
             for gx in range(offset_x, WIDTH, grid_spacing):
                 pygame.draw.line(screen, (34, 38, 52), (gx, 0), (gx, HEIGHT), 2)
 
-            # Draw platforms
             for plat in platform_rects:
                 pygame.draw.rect(screen, (75, 85, 110), plat.move(-camera_x, 0), border_radius=4)
                 pygame.draw.rect(screen, (110, 125, 160), (plat.x - camera_x, plat.y, plat.width, 6))
 
-            # Draw lava hazards
             for lava in lava_rects:
                 pygame.draw.rect(screen, (235, 60, 60), lava.move(-camera_x, 0), border_radius=3)
 
-            # Draw golden finish flag
             flag_screen = FINISH_RECT.move(-camera_x, 0)
             pygame.draw.rect(screen, (255, 215, 0), flag_screen, border_radius=6)
             goal_lbl = name_font.render("FINISH", True, (255, 215, 0))
             screen.blit(goal_lbl, goal_lbl.get_rect(center=(flag_screen.centerx, flag_screen.top - 16)))
 
-            # Draw all players + floating names above them
             my_color = (90, 200, 255)
             for p in other_players:
                 if p.get("name") == player_name and abs(p["x"] - my_pos["x"]) < 80:
@@ -240,13 +225,21 @@ def main():
                 lbl = name_font.render(p.get("name", "Player"), True, (230, 230, 230))
                 screen.blit(lbl, lbl.get_rect(center=(px + CUBE_SIZE // 2, py - 14)))
 
-            # Draw local player on top with white border + name
             mx, my = int(my_pos["x"] - camera_x), int(my_pos["y"])
             pygame.draw.rect(screen, my_color, (mx, my, CUBE_SIZE, CUBE_SIZE), border_radius=6)
             pygame.draw.rect(screen, (255, 255, 255), (mx, my, CUBE_SIZE, CUBE_SIZE), width=3, border_radius=6)
             my_lbl = name_font.render(player_name, True, (255, 255, 255))
             screen.blit(my_lbl, my_lbl.get_rect(center=(mx + CUBE_SIZE // 2, my - 14)))
 
-            # Winner announcement banner
             if winner_name:
                 banner = big_font.render(f"{winner_name} WINS!", True, (255, 225, 70))
+                sub = ui_font.render("Resetting round in 5 seconds...", True, (255, 255, 255))
+                screen.blit(banner, banner.get_rect(center=(WIDTH // 2, 130)))
+                screen.blit(sub, sub.get_rect(center=(WIDTH // 2, 185)))
+
+        pygame.display.flip()
+
+    pygame.quit()
+
+if __name__ == "__main__":
+    main()

@@ -5,23 +5,23 @@ import random
 import websockets
 
 PLAYERS = {}
-winner_name = None
+winner_info = None
 round_id = 1
 
 async def reset_round_after_delay():
-    global winner_name, round_id
-    await asyncio.sleep(5)  # Show winner banner for 5 seconds
-    winner_name = None
-    round_id += 1  # Tells all clients to teleport back to the start
+    global winner_info, round_id
+    await asyncio.sleep(5)
+    winner_info = None
+    round_id += 1
 
 async def handle_player(websocket):
-    global winner_name
+    global winner_info
     player_id = str(id(websocket))
     PLAYERS[websocket] = {
         "id": player_id,
         "name": "Player",
-        "x": 100.0,
-        "y": 400.0,
+        "x": 120.0,
+        "y": 950.0,
         "color": [random.randint(80, 255) for _ in range(3)],
     }
 
@@ -34,9 +34,9 @@ async def handle_player(websocket):
                 PLAYERS[websocket]["x"] = data["x"]
                 PLAYERS[websocket]["y"] = data["y"]
 
-            # First player to send "won": True triggers the win & 5-second reset
-            if data.get("won") and winner_name is None:
-                winner_name = PLAYERS[websocket]["name"]
+            if data.get("won") and winner_info is None:
+                win_time = data.get("time", 0.0)
+                winner_info = f"{PLAYERS[websocket]['name']} ({win_time:.2f}s)"
                 asyncio.create_task(reset_round_after_delay())
 
     except websockets.exceptions.ConnectionClosed:
@@ -50,7 +50,7 @@ async def broadcast_state():
         if PLAYERS:
             payload = json.dumps({
                 "players": list(PLAYERS.values()),
-                "winner": winner_name,
+                "winner": winner_info,
                 "round": round_id,
             })
             await asyncio.gather(

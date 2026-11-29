@@ -3,18 +3,15 @@ import json
 import os
 import websockets
 
-players = []
+
 
 async def handle_client(websocket):
     print("Client connected!")
     try:
         # 1. RECEIVE: Loop automatically waits for incoming messages from the client
         async for message in websocket:
-            players = []
             data = json.loads(message)
             print("Received from client:", data)
-            
-            players.append(data)
 
 
 

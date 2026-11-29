@@ -11,9 +11,15 @@ async def handle_client(websocket):
             data = json.loads(message)
             print("Received from client:", data)
 
+
+
+
             # 2. SEND: Pack a dictionary into JSON and send it back
-            reply = {"status": "ok", "echo": data.get("text", "")}
+            reply = {"status": "ok", "echo": data.get("text", "")[0]}
             await websocket.send(json.dumps(reply))
+
+
+
 
     except websockets.exceptions.ConnectionClosed:
         print("Client disconnected.")

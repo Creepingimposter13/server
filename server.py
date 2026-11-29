@@ -17,8 +17,7 @@ async def handle_client(websocket):
 
 
             # 2. SEND: Pack a dictionary into JSON and send it back
-            playerList = list[data.get("text", "")]
-            reply = {playerList[0][0]}
+            reply = {"status": "ok", "echo": data.get("text", "")}
             await websocket.send(json.dumps(reply))
 
 

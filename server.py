@@ -12,7 +12,7 @@ async def handle_client(websocket):
         async for message in websocket:
             data = json.loads(message)
             print("Received from client:", data)
-
+            print(data[1])
 
 
 

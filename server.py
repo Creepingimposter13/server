@@ -13,7 +13,7 @@ MAX_ROUNDS = 5
 level_seed = random.randint(1, 999999)
 winner_info = None
 finish_order = []
-match_id = 0  # Increments on every reset to cancel stale round timers
+match_id = 0
 
 def reset_server_to_lobby():
     global phase, lobby_countdown, round_num, winner_info, finish_order, match_id
@@ -27,30 +27,35 @@ def reset_server_to_lobby():
         p["active"] = True
         p["score"] = 0
 
+def purge_stale_players():
+    now = time.time()
+    stale_ws = [ws for ws, p in list(PLAYERS.items()) if now - p.get("last_seen", now) > 1.2]
+    for ws in stale_ws:
+        PLAYERS.pop(ws, None)
+
+def check_empty_or_no_racers():
+    purge_stale_players()
+    if len(PLAYERS) == 0:
+        if phase != "LOBBY" or lobby_countdown != 15 or round_num != 1:
+            reset_server_to_lobby()
+        return True
+    if phase in ("RACING", "INTERMISSION"):
+        active_count = sum(1 for p in PLAYERS.values() if p.get("active"))
+        if active_count == 0:
+            reset_server_to_lobby()
+            return True
+    return False
+
 async def game_manager():
     global phase, lobby_countdown, round_num, level_seed, winner_info, finish_order
     while True:
-        # Kick ghost connections that stopped sending data for >3 seconds
-        now = time.time()
-        stale_ws = [ws for ws, p in list(PLAYERS.items()) if now - p.get("last_seen", now) > 3.0]
-        for ws in stale_ws:
-            PLAYERS.pop(ws, None)
-            try:
-                await ws.close()
-            except Exception:
-                pass
-
-        if len(PLAYERS) == 0:
-            if phase != "LOBBY" or lobby_countdown != 15 or round_num != 1:
-                reset_server_to_lobby()
-            await asyncio.sleep(0.5)
+        if check_empty_or_no_racers():
+            await asyncio.sleep(0.3)
             continue
 
         if phase == "LOBBY":
             await asyncio.sleep(1)
-            # Re-check after sleeping in case everyone left during the 1s wait
-            if len(PLAYERS) == 0:
-                reset_server_to_lobby()
+            if check_empty_or_no_racers():
                 continue
 
             lobby_countdown -= 1
@@ -69,8 +74,7 @@ async def game_manager():
 async def end_round_sequence(expected_match_id):
     global phase, round_num, level_seed, winner_info, finish_order, lobby_countdown
     await asyncio.sleep(5)
-    # Abort if the server was reset while we were waiting
-    if match_id != expected_match_id or len(PLAYERS) == 0:
+    if match_id != expected_match_id or check_empty_or_no_racers():
         return
 
     winner_info = None
@@ -81,24 +85,13 @@ async def end_round_sequence(expected_match_id):
     else:
         phase = "INTERMISSION"
         await asyncio.sleep(8)
-        if match_id != expected_match_id or len(PLAYERS) == 0:
+        if match_id != expected_match_id or check_empty_or_no_racers():
             return
-        for p in PLAYERS.values():
-            p["active"] = True
-            p["score"] = 0
-        lobby_countdown = 15
-        phase = "LOBBY"
+        reset_server_to_lobby()
 
 async def handle_player(websocket):
     global winner_info
-    # Clean up any ghost entries before deciding if this new player is active
-    now = time.time()
-    for ws, p in list(PLAYERS.items()):
-        if now - p.get("last_seen", now) > 3.0:
-            PLAYERS.pop(ws, None)
-
-    if len(PLAYERS) == 0:
-        reset_server_to_lobby()
+    check_empty_or_no_racers()
 
     player_id = str(id(websocket))
     can_play_now = (phase == "LOBBY")
@@ -119,6 +112,8 @@ async def handle_player(websocket):
                 break
             PLAYERS[websocket]["last_seen"] = time.time()
             data = json.loads(message)
+            if "client_id" in data:
+                PLAYERS[websocket]["client_id"] = str(data["client_id"])
             if "name" in data:
                 PLAYERS[websocket]["name"] = str(data["name"])[:15]
             if "x" in data and "y" in data:
@@ -140,8 +135,7 @@ async def handle_player(websocket):
         pass
     finally:
         PLAYERS.pop(websocket, None)
-        if len(PLAYERS) == 0:
-            reset_server_to_lobby()
+        check_empty_or_no_racers()
 
 async def broadcast_state():
     while True:

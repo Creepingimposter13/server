@@ -24,7 +24,7 @@ async def handle_client(websocket):
             parsed = json.loads(data['text'])
             users.append(parsed[0])
             positions.append(parsed[1]['Info'])
-            reply = {'text': f'{users}, {positions}'}
+            reply = {"text": f'{users}, {positions}'}
             await websocket.send(json.dumps(reply))
 
 

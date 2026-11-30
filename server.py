@@ -21,9 +21,9 @@ async def handle_client(websocket):
 
             # 2. SEND: Pack a dictionary into JSON and send it back
             
-            parsed = json.loads(data['text'])
+            parsed = json.loads(data["text"])
             users.append(parsed[0])
-            positions.append(parsed[1]['Info'])
+            positions.append(parsed[1]["Info"])
             reply = {"text": f'{users}, {positions}'}
             await websocket.send(json.dumps(reply))
 
